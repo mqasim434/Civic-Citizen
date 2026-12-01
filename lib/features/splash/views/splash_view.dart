@@ -69,9 +69,9 @@ class _SplashViewState extends State<SplashView> {
       final message = isFirestoreUnavailable(e)
           ? 'Server temporarily unavailable. Check your connection and try again.'
           : 'Could not load your account. Please try again.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
       navigatorKey.currentState?.pushReplacementNamed(AppConstants.routeLogin);
     }
   }
@@ -110,21 +110,22 @@ class _SplashViewState extends State<SplashView> {
                     letterSpacing: 0.2,
                   ),
                 ),
-                const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 56),
-                  child: Text(
-                    'Together for\na Better Community',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.ivory,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
               ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 32,
+            child: Text(
+              'Together for\na Better Community',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontStyle: FontStyle.italic,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.ivory,
+                height: 1.25,
+              ),
             ),
           ),
         ],

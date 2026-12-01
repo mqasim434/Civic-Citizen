@@ -259,13 +259,13 @@ class _NotificationsViewState extends State<NotificationsView> {
                       )
                     : CircleAvatar(
                   backgroundColor: n.read
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : theme.colorScheme.primaryContainer,
+                      ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+                      : theme.colorScheme.primary,
                   child: Icon(
                     _iconFor(n.type),
                     color: n.read
-                        ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-                        : theme.colorScheme.primary,
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : theme.colorScheme.primaryContainer,
                     size: 22,
                   ),
                 ),
