@@ -48,8 +48,18 @@ class _CreatePostViewState extends State<CreatePostView> {
   }
 
   Future<void> _pickImage() async {
-    final file = await context.read<PostController>().pickImage();
-    if (file != null && mounted) setState(() => _images.add(file));
+    final remaining = 5 - _images.length;
+    if (remaining <= 0) return;
+    final files = await context.read<PostController>().pickImages(
+          limit: remaining,
+        );
+    if (!mounted || files.isEmpty) return;
+    setState(() => _images.addAll(files.take(remaining)));
+    if (files.length > remaining && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A post can have up to 5 photos')),
+      );
+    }
   }
 
   Future<void> _submit() async {

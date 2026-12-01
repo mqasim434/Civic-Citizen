@@ -100,6 +100,9 @@ class PostController extends ChangeNotifier {
 
   Future<File?> pickImage() => _postService.pickImage();
 
+  Future<List<File>> pickImages({int? limit}) =>
+      _postService.pickImages(limit: limit);
+
   Future<bool> updatePost({
     required String id,
     required PostModule module,

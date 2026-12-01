@@ -189,4 +189,14 @@ class PostService {
     if (xFile == null) return null;
     return File(xFile.path);
   }
+
+  /// Pick several gallery images at once. [limit] caps how many can be chosen.
+  Future<List<File>> pickImages({int? limit}) async {
+    final files = await _picker.pickMultiImage(
+      imageQuality: 85,
+      maxWidth: 1920,
+      limit: limit,
+    );
+    return files.map((file) => File(file.path)).toList();
+  }
 }
