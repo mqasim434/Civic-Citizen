@@ -11,6 +11,9 @@ import '../../lend_borrow/services/lend_borrow_contract_service.dart';
 import '../../lost_found/models/claim_status.dart';
 import '../../lost_found/models/lost_found_claim.dart';
 import '../../lost_found/services/lost_found_claim_service.dart';
+import '../../mutual_confidence/models/contact_request.dart';
+import '../../mutual_confidence/models/contact_request_status.dart';
+import '../../mutual_confidence/services/contact_request_service.dart';
 import '../../posts/models/post_model.dart';
 import '../ui/admin_ui.dart';
 
@@ -25,6 +28,8 @@ class AdminPostDetailView extends StatelessWidget {
       post.module == PostModule.lend || post.module == PostModule.borrow;
   bool get _isRecovery =>
       post.module == PostModule.lost || post.module == PostModule.found;
+  bool get _isHelp =>
+      post.module == PostModule.resources || post.module == PostModule.charity;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +78,8 @@ class AdminPostDetailView extends StatelessWidget {
                   ? AdminPill.blue(context, 'Fulfilled')
                   : AdminPill.green(context, 'Active'),
               if (post.isInappropriate) AdminPill.red(context, 'Inappropriate'),
+              if (post.removedByAuthor)
+                AdminPill.red(context, 'Removed by user'),
               if (post.isSponsored) AdminPill.amber(context, 'Sponsored'),
               if (post.isSponsorPaused) AdminPill.grey(context, 'Ad paused'),
             ],
@@ -105,6 +112,8 @@ class AdminPostDetailView extends StatelessWidget {
                 ('Last updated', _dateTime(post.updatedAt!)),
               if (post.fulfilledAt != null)
                 ('Fulfilled', _dateTime(post.fulfilledAt!)),
+              if (post.authorRemovedAt != null)
+                ('Removed by author', _dateTime(post.authorRemovedAt!)),
               ('Views', '${post.viewCount}'),
               ('Likes', '${post.likeCount}'),
               ('Comments', '${post.commentCount}'),
@@ -131,6 +140,10 @@ class AdminPostDetailView extends StatelessWidget {
           if (_isRecovery) ...[
             const SizedBox(height: 18),
             _ClaimsSection(post: post),
+          ],
+          if (_isHelp) ...[
+            const SizedBox(height: 18),
+            _HelpPartiesSection(post: post),
           ],
         ],
       ),
@@ -200,6 +213,57 @@ class _InfoRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SignatureBox extends StatelessWidget {
+  const _SignatureBox({required this.label, this.imageUrl});
+
+  final String label;
+  final String? imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminPalette.of(context);
+    final url = imageUrl?.trim() ?? '';
+    final hasImage = url.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: AdminText.body(p, size: 12)),
+        const SizedBox(height: 6),
+        AspectRatio(
+          aspectRatio: 1.7,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.isDark ? p.page : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.cardBorder),
+            ),
+            child: hasImage
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: Text(
+                          'Could not load',
+                          style: AdminText.body(p, size: 11),
+                        ),
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: Text(
+                      'Not signed',
+                      style: AdminText.body(p, size: 12),
+                    ),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -305,6 +369,122 @@ class _AuthorCard extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rescue / charity — the other person is the contact requester
+// ---------------------------------------------------------------------------
+
+class _HelpPartiesSection extends StatelessWidget {
+  const _HelpPartiesSection({required this.post});
+
+  final PostModel post;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminPalette.of(context);
+    final rescue = post.module == PostModule.resources;
+    return StreamBuilder<List<ContactRequest>>(
+      stream: context
+          .read<ContactRequestService>()
+          .watchRequestsForPostAdmin(post.id),
+      builder: (context, snap) {
+        final items = snap.data ?? const <ContactRequest>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Other party', style: AdminText.title(p, size: 17)),
+            const SizedBox(height: 4),
+            Text(
+              rescue
+                  ? '1st user is the person who posted the rescue. '
+                      '2nd user is the person who requested contact.'
+                  : '1st user is the person who posted. '
+                      '2nd user is the person who requested contact.',
+              style: AdminText.body(p, size: 12),
+            ),
+            const SizedBox(height: 10),
+            if (snap.hasError)
+              Text(
+                'Could not load the other party: ${snap.error}',
+                style: AdminText.body(p),
+              )
+            else if (!snap.hasData)
+              const Center(child: CircularProgressIndicator())
+            else if (items.isEmpty)
+              Text(
+                'No second user on this post yet.',
+                style: AdminText.body(p),
+              )
+            else
+              for (final request in items)
+                _HelpPartyCard(request: request, post: post),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _HelpPartyCard extends StatelessWidget {
+  const _HelpPartyCard({required this.request, required this.post});
+
+  final ContactRequest request;
+  final PostModel post;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminPalette.of(context);
+    final rescue = post.module == PostModule.resources;
+    final pill = switch (request.status) {
+      ContactRequestStatus.accepted =>
+        AdminPill.green(context, request.status.label),
+      ContactRequestStatus.declined ||
+      ContactRequestStatus.cancelled =>
+        AdminPill.red(context, request.status.label),
+      ContactRequestStatus.pending =>
+        AdminPill.amber(context, request.status.label),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+      decoration: p.cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  request.createdAt == null
+                      ? 'Contact request'
+                      : 'Request · ${adminDate(request.createdAt!)}',
+                  style: AdminText.title(p, size: 14),
+                ),
+              ),
+              Flexible(child: pill),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _PartyTile(
+            hand: '2nd user',
+            role: rescue ? 'Helper' : 'Recipient',
+            userId: request.requesterId,
+            name: request.requesterName,
+            isAuthor: false,
+          ),
+          if (request.respondedAt != null)
+            _InfoRow(label: 'Responded', value: _dateTime(request.respondedAt!)),
+          if (request.contactRevealedAt != null)
+            _InfoRow(
+              label: 'Contact shared',
+              value: _dateTime(request.contactRevealedAt!),
+            ),
+          _InfoRow(label: 'Request ID', value: request.id),
+        ],
+      ),
     );
   }
 }
@@ -416,6 +596,27 @@ class _ContractCard extends StatelessWidget {
           if (c.completedAt != null)
             _InfoRow(label: 'Completed', value: _dateTime(c.completedAt!)),
           _InfoRow(label: 'Contract ID', value: c.id),
+          const SizedBox(height: 8),
+          Text('Signatures', style: AdminText.title(p, size: 13)),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _SignatureBox(
+                  label: 'Lender',
+                  imageUrl: c.lenderSignatureUrl,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SignatureBox(
+                  label: 'Borrower',
+                  imageUrl: c.borrowerSignatureUrl,
+                ),
+              ),
+            ],
+          ),
           if (c.termsText.trim().isNotEmpty)
             Theme(
               data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

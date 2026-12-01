@@ -263,11 +263,6 @@ class _ProfileViewState extends State<ProfileView>
                                 value:
                                     '${trust?.totalCompletedHandshakes ?? 0}',
                               ),
-                              const SizedBox(width: 10),
-                              _Stat(
-                                label: 'Badges',
-                                value: verified ? '1' : '0',
-                              ),
                             ],
                           );
                         },

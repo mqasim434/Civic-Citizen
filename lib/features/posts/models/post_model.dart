@@ -86,6 +86,7 @@ class PostModel {
     this.listingStatus = PostListingStatus.active,
     this.fulfilledAt,
     this.completedContractId,
+    this.authorRemovedAt,
     this.imageUrls = const [],
     this.latitude,
     this.longitude,
@@ -119,6 +120,7 @@ class PostModel {
       listingStatus: PostListingStatusX.fromValue(d['listingStatus'] as String?),
       fulfilledAt: (d['fulfilledAt'] as Timestamp?)?.toDate(),
       completedContractId: d['completedContractId'] as String?,
+      authorRemovedAt: (d['authorRemovedAt'] as Timestamp?)?.toDate(),
       imageUrls: List<String>.from(d['imageUrls'] as List? ?? []),
       latitude: (d['latitude'] as num?)?.toDouble(),
       longitude: (d['longitude'] as num?)?.toDouble(),
@@ -152,6 +154,10 @@ class PostModel {
   final PostListingStatus listingStatus;
   final DateTime? fulfilledAt;
   final String? completedContractId;
+
+  /// Set when the author removes a fulfilled post from their own list.
+  /// The document stays so admin can still review it.
+  final DateTime? authorRemovedAt;
   final List<String> imageUrls;
   final double? latitude;
   final double? longitude;
@@ -173,6 +179,9 @@ class PostModel {
 
   /// Hidden from home feed and map after lend/borrow handshake.
   bool get isFulfilled => listingStatus == PostListingStatus.fulfilled;
+
+  /// The author deleted this fulfilled post. Hidden from them, kept for admin.
+  bool get removedByAuthor => authorRemovedAt != null;
 
   bool get isSponsorPaused => sponsorPausedRemainingMs != null;
 

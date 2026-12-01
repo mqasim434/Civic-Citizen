@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/routes/app_router.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/civic_brand.dart';
@@ -31,6 +30,7 @@ class _CreatePostViewState extends State<CreatePostView> {
   final _conditionController = TextEditingController();
   PostModule _module = PostModule.lost;
   int _step = 0;
+  bool _leavePage = false;
   String? _category;
   final List<File> _images = [];
   double? _latitude;
@@ -60,6 +60,28 @@ class _CreatePostViewState extends State<CreatePostView> {
         const SnackBar(content: Text('A post can have up to 5 photos')),
       );
     }
+  }
+
+  void _goToStep(int step) {
+    final next = step.clamp(0, 2);
+    if (next == _step) return;
+    if (next > _step &&
+        _step == 0 &&
+        (_titleController.text.trim().isEmpty ||
+            _descController.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a title and description')),
+      );
+      return;
+    }
+    setState(() => _step = next);
+  }
+
+  void _closePage() {
+    setState(() => _leavePage = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
   }
 
   Future<void> _submit() async {
@@ -105,20 +127,40 @@ class _CreatePostViewState extends State<CreatePostView> {
           images: _images,
         );
     if (!mounted) return;
-    if (id != null) {
-      navigatorKey.currentState?.pop();
-    }
+    if (id != null) _closePage();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final categories = _categoriesForModule(_module);
-    return Scaffold(
+    return PopScope(
+      canPop: _step == 0 || _leavePage,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _step == 0) return;
+        setState(() => _step -= 1);
+      },
+      child: Scaffold(
       appBar: AppBar(
         flexibleSpace: const WaveHeaderBackground(),
         bottom: const WaveHeaderSpacer(),
         title: const Text('Create Post'),
+        leading: BackButton(
+          onPressed: () {
+            if (_step > 0) {
+              _goToStep(_step - 1);
+            } else {
+              _closePage();
+            }
+          },
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Close',
+            onPressed: _closePage,
+            icon: const Icon(Icons.close),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -129,9 +171,24 @@ class _CreatePostViewState extends State<CreatePostView> {
             children: [
               Row(
                 children: [
-                  _StepDot(index: 1, label: 'Details', active: _step >= 0),
-                  _StepDot(index: 2, label: 'Photos', active: _step >= 1),
-                  _StepDot(index: 3, label: 'Location', active: _step >= 2),
+                  _StepDot(
+                    index: 1,
+                    label: 'Details',
+                    active: _step >= 0,
+                    onTap: () => _goToStep(0),
+                  ),
+                  _StepDot(
+                    index: 2,
+                    label: 'Photos',
+                    active: _step >= 1,
+                    onTap: () => _goToStep(1),
+                  ),
+                  _StepDot(
+                    index: 3,
+                    label: 'Location',
+                    active: _step >= 2,
+                    onTap: () => _goToStep(2),
+                  ),
                 ],
               ),
               const SizedBox(height: 20),
@@ -325,42 +382,43 @@ class _CreatePostViewState extends State<CreatePostView> {
                           ),
                         ),
                       ),
-                    if (_step < 2)
-                      AppButton(
-                        label: _step == 0 ? 'Next: Add Photos' : 'Next: Location',
-                        onPressed: () {
-                          if (_step == 0) {
-                            if (_titleController.text.trim().isEmpty ||
-                                _descController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Add a title and description'),
+                    Row(
+                      children: [
+                        if (_step > 0) ...[
+                          Expanded(
+                            child: AppButton(
+                              label: 'Back',
+                              outlined: true,
+                              onPressed: pc.isLoading
+                                  ? null
+                                  : () => _goToStep(_step - 1),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: _step < 2
+                              ? AppButton(
+                                  label: _step == 0
+                                      ? 'Next: Add Photos'
+                                      : 'Next: Location',
+                                  onPressed: () => _goToStep(_step + 1),
+                                )
+                              : AppButton(
+                                  label: 'Create post',
+                                  loading: pc.isLoading,
+                                  onPressed: _submit,
                                 ),
-                              );
-                              return;
-                            }
-                          }
-                          setState(() => _step += 1);
-                        },
-                      )
-                    else ...[
-                      if (_step > 0)
-                        TextButton(
-                          onPressed: () => setState(() => _step -= 1),
-                          child: const Text('Back'),
                         ),
-                      AppButton(
-                        label: 'Create post',
-                        loading: pc.isLoading,
-                        onPressed: _submit,
-                      ),
-                    ],
+                      ],
+                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -389,11 +447,13 @@ class _StepDot extends StatelessWidget {
     required this.index,
     required this.label,
     required this.active,
+    required this.onTap,
   });
 
   final int index;
   final String label;
   final bool active;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +462,10 @@ class _StepDot extends StatelessWidget {
         ? theme.colorScheme.primary
         : theme.colorScheme.outline;
     return Expanded(
-      child: Row(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Row(
         children: [
           CircleAvatar(
             radius: 12,
@@ -426,6 +489,7 @@ class _StepDot extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

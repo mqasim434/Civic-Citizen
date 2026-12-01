@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/config/imagekit_config.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/imagekit_service.dart';
+import '../models/post_listing_status.dart';
 import '../models/post_model.dart';
 
 /// Handles posts CRUD and image uploads.
@@ -31,7 +32,7 @@ class PostService {
         .map((snap) {
       var posts = snap.docs
           .map(PostModel.fromFirestore)
-          .where((p) => p.isPubliclyListed && !p.isInappropriate)
+          .where((p) => p.isPubliclyListed && !p.isInappropriate && !p.removedByAuthor)
           // A paused standalone ad is hidden until the advertiser resumes it.
           .where((p) => !(p.isStandaloneAd && p.isSponsorPaused))
           .toList();
@@ -50,8 +51,10 @@ class PostService {
         .where('authorId', isEqualTo: authorId)
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snap) =>
-            snap.docs.map((d) => PostModel.fromFirestore(d)).toList());
+        .map((snap) => snap.docs
+            .map(PostModel.fromFirestore)
+            .where((p) => !p.removedByAuthor)
+            .toList());
   }
 
   /// Active listings only — for profile "My posts".
@@ -112,7 +115,7 @@ class PostService {
         ));
       return posts
           .whereType<PostModel>()
-          .where((p) => p.isPubliclyListed && !p.isInappropriate)
+          .where((p) => p.isPubliclyListed && !p.isInappropriate && !p.removedByAuthor)
           .toList();
     });
   }
@@ -174,8 +177,19 @@ class PostService {
     });
   }
 
-  /// Delete post.
+  /// Delete a post. A fulfilled post is only hidden from the author so admin
+  /// still has the record for authentication and fraud review.
   Future<void> deletePost(String id) async {
+    final doc = await _posts.doc(id).get();
+    if (!doc.exists) return;
+    final status = doc.data()?['listingStatus'] as String?;
+    if (status == PostListingStatus.fulfilled.value) {
+      await _posts.doc(id).update({
+        'authorRemovedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return;
+    }
     await _posts.doc(id).delete();
   }
 

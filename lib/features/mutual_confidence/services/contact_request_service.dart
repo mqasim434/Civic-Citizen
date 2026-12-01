@@ -18,6 +18,17 @@ class ContactRequestService {
   CollectionReference<Map<String, dynamic>> get _requests =>
       _firestore.collection(AppConstants.contactRequestsCollection);
 
+  /// Every contact request on a post, newest first. Admin only.
+  Stream<List<ContactRequest>> watchRequestsForPostAdmin(String postId) {
+    return _requests.where('postId', isEqualTo: postId).snapshots().map(
+          (snap) => snap.docs.map(ContactRequest.fromFirestore).toList()
+            ..sort(
+              (a, b) => (b.createdAt ?? DateTime(0))
+                  .compareTo(a.createdAt ?? DateTime(0)),
+            ),
+        );
+  }
+
   Stream<ContactRequest?> watchRequest(String requestId) {
     return _requests.doc(requestId).snapshots().map((doc) {
       if (!doc.exists || doc.data() == null) return null;
